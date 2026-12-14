@@ -26,12 +26,16 @@ inputs:
 
   # Scoping — applies to every feature below: which checks they read, suggest against,
   # or sync. Narrows a fleet down to "checks only in folder X" (sync's checks-dir),
-  # "with label Y" (label-filter), or "hitting domain W" (target-filter).
+  # "with label Y" (label-filter), "hitting domain W" (target-filter), or "in Grafana
+  # folder Z" (folder-filter).
   label-filter:
     description: "Only consider checks with this label, as key=value (comma-separated for multiple, AND semantics)."
     required: false
   target-filter:
     description: "Only consider checks whose target contains this substring (e.g. a domain)."
+    required: false
+  folder-filter:
+    description: "Only consider checks in this Grafana folder, by folder UID. With sync, desired checks must set the same spec.folderUid or they are skipped."
     required: false
 
   check-impact:
@@ -160,6 +164,7 @@ runs:
         SM_ACTION_BASE_REF: origin/${{ github.event.pull_request.base.ref }}
         SM_ACTION_LABEL_FILTER: ${{ inputs.label-filter }}
         SM_ACTION_TARGET_FILTER: ${{ inputs.target-filter }}
+        SM_ACTION_FOLDER_FILTER: ${{ inputs.folder-filter }}
         SM_ACTION_CHECK_IMPACT: ${{ inputs.check-impact }}
         SM_ACTION_FAIL_ON_AFFECTED: ${{ inputs.fail-on-affected }}
         SM_ACTION_SUGGEST_CHECKS: ${{ inputs.suggest-checks }}
@@ -184,6 +189,7 @@ runs:
         SM_ACTION_DESIRED_CHECKS_FILE: ${{ inputs.checks-file }}
         SM_ACTION_LABEL_FILTER: ${{ inputs.label-filter }}
         SM_ACTION_TARGET_FILTER: ${{ inputs.target-filter }}
+        SM_ACTION_FOLDER_FILTER: ${{ inputs.folder-filter }}
         SM_ACTION_FORCE_DELETE: ${{ inputs.force-delete }}
       run: npx tsx src/sync.ts | tee "$RUNNER_TEMP/sm-action-sync-report.md"
 

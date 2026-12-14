@@ -13,7 +13,7 @@ export const getSmChecksTool: AgentTool = {
   label: "Get Synthetic Monitoring checks",
   description:
     "Returns the full YAML definitions of every Grafana Synthetic Monitoring check currently configured " +
-    "(scoped to the configured label/target filter, if any), including the k6 script source for " +
+    "(scoped to the configured label/target/folder filter, if any), including the k6 script source for " +
     "browser/scripted checks (which is where locators/selectors live).",
   parameters: Type.Object({}),
   execute: async (_toolCallId, _params) => {

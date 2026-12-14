@@ -15,6 +15,8 @@ export interface CheckSpec {
   timeout: number;
   enabled: boolean;
   labels?: CheckLabel[];
+  /** Grafana folder the check lives in; "" or absent means the SM default folder. */
+  folderUid?: string;
   probes?: string[];
   alertSensitivity?: string;
   basicMetricsOnly?: boolean;
@@ -33,12 +35,15 @@ export interface ScopeFilter {
   label?: string;
   /** Substring match against spec.target — "scoped to checks hitting domain W". */
   targetContains?: string;
+  /** Exact match against spec.folderUid — "checks only in Grafana folder Z". */
+  folderUid?: string;
 }
 
 export function readScopeFilterFromEnv(): ScopeFilter {
   return {
     label: process.env.SM_ACTION_LABEL_FILTER || undefined,
     targetContains: process.env.SM_ACTION_TARGET_FILTER || undefined,
+    folderUid: process.env.SM_ACTION_FOLDER_FILTER || undefined,
   };
 }
 
@@ -58,12 +63,13 @@ export function applyScopeFilter(docs: CheckDoc[], filter: ScopeFilter): CheckDo
   return docs.filter((doc) => {
     if (filter.label && !matchesLabelFilter(doc, filter.label)) return false;
     if (filter.targetContains && !doc.spec.target.includes(filter.targetContains)) return false;
+    if (filter.folderUid && doc.spec.folderUid !== filter.folderUid) return false;
     return true;
   });
 }
 
 export function isScopeFilterActive(filter: ScopeFilter): boolean {
-  return Boolean(filter.label || filter.targetContains);
+  return Boolean(filter.label || filter.targetContains || filter.folderUid);
 }
 
 function isCheckDoc(value: unknown): value is CheckDoc {
