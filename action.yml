@@ -9,12 +9,22 @@ inputs:
   anthropic-api-key:
     description: "Anthropic API key used to run the impact/suggestion analysis. Not needed for sync-only runs."
     required: false
+  # Credentials: give either the Grafana pair (grafana-stack-url + sm-token), which
+  # reaches SM through the stack's SM datasource, or the SM pair (sm-url +
+  # sm-access-token), which talks to the SM API directly. If both are set, gcx tries
+  # Grafana first and falls back to the SM API.
   grafana-stack-url:
-    description: "Grafana Cloud stack URL, e.g. https://myorg.grafana.net"
-    required: true
+    description: "Grafana Cloud stack URL, e.g. https://myorg.grafana.net. Required with sm-token."
+    required: false
   sm-token:
-    description: "Grafana service-account token (glsa_...). Needs write access when sync-enabled is true, read-only otherwise."
-    required: true
+    description: "Grafana service-account token (glsa_...). Needs write access when sync-enabled is true, read-only otherwise. Not needed when sm-access-token is set."
+    required: false
+  sm-url:
+    description: "Synthetic Monitoring API URL for the stack's region, e.g. https://synthetic-monitoring-api.grafana.net. Required with sm-access-token."
+    required: false
+  sm-access-token:
+    description: "Synthetic Monitoring access token (from the SM app: Config > Access tokens). Talks to the SM API directly, so no Grafana service account or datasource permissions are needed."
+    required: false
   github-token:
     description: "Token used to post/update PR comments. Needs `pull-requests: write`."
     required: false
@@ -132,6 +142,31 @@ runs:
         BASE_REF: ${{ github.event.pull_request.base.ref }}
       run: git fetch --depth=1 origin "$BASE_REF"
 
+    - name: Check credentials
+      shell: bash
+      env:
+        GRAFANA_STACK_URL: ${{ inputs.grafana-stack-url }}
+        GRAFANA_SA_TOKEN: ${{ inputs.sm-token }}
+        SM_URL: ${{ inputs.sm-url }}
+        SM_ACCESS_TOKEN: ${{ inputs.sm-access-token }}
+      run: |
+        has_grafana=false; has_sm=false
+        if [ -n "$GRAFANA_STACK_URL" ] || [ -n "$GRAFANA_SA_TOKEN" ]; then
+          if [ -z "$GRAFANA_STACK_URL" ] || [ -z "$GRAFANA_SA_TOKEN" ]; then
+            echo "::error::grafana-stack-url and sm-token must be set together."; exit 1
+          fi
+          has_grafana=true
+        fi
+        if [ -n "$SM_URL" ] || [ -n "$SM_ACCESS_TOKEN" ]; then
+          if [ -z "$SM_URL" ] || [ -z "$SM_ACCESS_TOKEN" ]; then
+            echo "::error::sm-url and sm-access-token must be set together."; exit 1
+          fi
+          has_sm=true
+        fi
+        if [ "$has_grafana" = false ] && [ "$has_sm" = false ]; then
+          echo "::error::Set grafana-stack-url + sm-token, or sm-url + sm-access-token."; exit 1
+        fi
+
     - name: Set up Node
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
       with:
@@ -156,6 +191,8 @@ runs:
       env:
         GRAFANA_SERVER: ${{ inputs.grafana-stack-url }}
         GRAFANA_TOKEN: ${{ inputs.sm-token }}
+        GRAFANA_PROVIDER_SYNTH_SM_URL: ${{ inputs.sm-url }}
+        GRAFANA_PROVIDER_SYNTH_SM_TOKEN: ${{ inputs.sm-access-token }}
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
         SM_ACTION_BASE_REF: origin/${{ github.event.pull_request.base.ref }}
         SM_ACTION_LABEL_FILTER: ${{ inputs.label-filter }}
@@ -180,6 +217,8 @@ runs:
       env:
         GRAFANA_SERVER: ${{ inputs.grafana-stack-url }}
         GRAFANA_TOKEN: ${{ inputs.sm-token }}
+        GRAFANA_PROVIDER_SYNTH_SM_URL: ${{ inputs.sm-url }}
+        GRAFANA_PROVIDER_SYNTH_SM_TOKEN: ${{ inputs.sm-access-token }}
         SM_ACTION_DESIRED_CHECKS_DIR: ${{ inputs.checks-dir }}
         SM_ACTION_DESIRED_CHECKS_FILE: ${{ inputs.checks-file }}
         SM_ACTION_LABEL_FILTER: ${{ inputs.label-filter }}
@@ -203,6 +242,8 @@ runs:
       env:
         GRAFANA_SERVER: ${{ inputs.grafana-stack-url }}
         GRAFANA_TOKEN: ${{ inputs.sm-token }}
+        GRAFANA_PROVIDER_SYNTH_SM_URL: ${{ inputs.sm-url }}
+        GRAFANA_PROVIDER_SYNTH_SM_TOKEN: ${{ inputs.sm-access-token }}
         # Check paths are relative to the caller's checkout, not the action's directory.
         SM_ACTION_WORKSPACE: ${{ github.workspace }}
         SM_ACTION_SMOKE_CHECK_FILE: ${{ inputs.smoke-check-file }}

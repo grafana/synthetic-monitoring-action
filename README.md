@@ -30,8 +30,22 @@ Results are posted as a single sticky comment on the PR, updated in place on eve
 ## Requirements
 
 - A Grafana Cloud stack
-- A Grafana service-account token (read-only, or write access when `sync-enabled` is on)
-- An Anthropic API key
+- Credentials, one of:
+  - `grafana-stack-url` + `sm-token`: a Grafana service-account token (read-only, or write access when `sync-enabled` is on). gcx reaches SM through the stack's SM datasource, so the account also needs to read and query that datasource.
+  - `sm-url` + `sm-access-token`: a Synthetic Monitoring access token (SM app: Config > Access tokens) and the SM API URL for the stack's region. gcx talks to the SM API directly; no service account needed.
+- An Anthropic API key (not needed for sync-only runs)
+
+For a sync-only run with an SM access token:
+
+```yaml
+- uses: grafana/synthetic-monitoring-action@v1
+  with:
+    sm-url: https://synthetic-monitoring-api.grafana.net
+    sm-access-token: ${{ secrets.SM_ACCESS_TOKEN }}
+    check-impact: "false"
+    sync-enabled: "true"
+    checks-dir: sm-checks/
+```
 
 ## Usage
 
