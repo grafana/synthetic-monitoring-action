@@ -93,12 +93,40 @@ export function stringifyCheckDocs(docs: CheckDoc[]): string {
   return YAML.stringify(docs, { lineWidth: 0 });
 }
 
+const LIVE_CHECKS_MAX_BUFFER = 256 * 1024 * 1024;
+
+// The SM API stores scripted/browser scripts as bytes, so gcx returns them base64-encoded.
+// Check files hold plain text; decode live scripts so the two compare equal.
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function decodeScript(script: unknown): unknown {
+  if (typeof script !== "string" || script.length % 4 !== 0 || !BASE64.test(script)) return script;
+  const decoded = Buffer.from(script, "base64");
+  return decoded.toString("base64") === script ? decoded.toString("utf8") : script;
+}
+
+export function decodeLiveScripts(docs: CheckDoc[]): CheckDoc[] {
+  for (const doc of docs) {
+    for (const type of ["browser", "scripted"]) {
+      const settings = doc.spec.settings?.[type] as { script?: unknown } | undefined;
+      if (settings && "script" in settings) settings.script = decodeScript(settings.script);
+    }
+  }
+  return docs;
+}
+
 function loadLiveChecksYaml(): string {
   const fixturePath = process.env.SM_ACTION_LIVE_CHECKS_FILE;
   if (fixturePath) {
     return readFileSync(fixturePath, "utf8");
   }
-  const result = spawnSync("gcx", ["synthetic-monitoring", "checks", "list", "-o", "yaml"], { encoding: "utf8" });
+  // --limit 0: gcx returns only 50 checks by default, so checks past the first 50 would
+  // look missing and be created again. A large stack's list easily exceeds spawnSync's
+  // default 1 MiB maxBuffer, hence the explicit one.
+  const result = spawnSync("gcx", ["synthetic-monitoring", "checks", "list", "--limit", "0", "-o", "yaml"], {
+    encoding: "utf8",
+    maxBuffer: LIVE_CHECKS_MAX_BUFFER,
+  });
   if (result.status !== 0) {
     throw new Error(`gcx synthetic-monitoring checks list failed: ${result.stderr || result.error}`);
   }
@@ -110,7 +138,7 @@ function loadLiveChecksYaml(): string {
 // checks to demo against yet) and for tests. Scoped by SM_ACTION_LABEL_FILTER /
 // SM_ACTION_TARGET_FILTER when set.
 export function loadLiveChecks(): CheckDoc[] {
-  return applyScopeFilter(parseCheckDocs(loadLiveChecksYaml()), readScopeFilterFromEnv());
+  return applyScopeFilter(decodeLiveScripts(parseCheckDocs(loadLiveChecksYaml())), readScopeFilterFromEnv());
 }
 
 // Returns the raw YAML text when no scope filter is active (preserves exact original
